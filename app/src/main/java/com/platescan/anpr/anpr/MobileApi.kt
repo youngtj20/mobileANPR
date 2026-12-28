@@ -1,5 +1,6 @@
 package com.platescan.anpr.anpr
 
+import com.platescan.anpr.data.DeviceLocation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -61,12 +62,14 @@ class MobileApi {
         plate: String,
         deviceId: String,
         deviceName: String,
+        location: DeviceLocation? = null,
     ): ApiVehicleSearchResult = withContext(Dispatchers.IO) {
         val base = normalizeBase(baseUrl)
         val body = JSONObject()
             .put("plate", plate)
             .put("deviceId", deviceId)
             .put("deviceName", deviceName)
+        putLocation(body, location)
         val (code, text) = request("POST", "$base/api/vehicle/search", body, null)
         val json = runCatching { JSONObject(text) }.getOrNull()
         if (json == null) {
@@ -84,6 +87,7 @@ class MobileApi {
         deviceName: String,
         model: String?,
         osVersion: String?,
+        location: DeviceLocation? = null,
     ): ApiDevicePollResult = withContext(Dispatchers.IO) {
         val base = normalizeBase(baseUrl)
         val body = JSONObject()
@@ -91,6 +95,7 @@ class MobileApi {
             .put("deviceName", deviceName)
         if (!model.isNullOrBlank()) body.put("model", model)
         if (!osVersion.isNullOrBlank()) body.put("osVersion", osVersion)
+        putLocation(body, location)
         val (code, text) = request("POST", "$base/api/device/poll", body, null)
         if (code !in 200..299) {
             throw ApiException(code, errorMessage(text, "Device heartbeat failed"))
@@ -208,6 +213,16 @@ class MobileApi {
         )
     }
 
+    private fun putLocation(body: JSONObject, location: DeviceLocation?) {
+        if (location == null) return
+        if (!location.latitude.isFinite() || !location.longitude.isFinite()) return
+        body.put("latitude", location.latitude)
+        body.put("longitude", location.longitude)
+        location.accuracyMeters?.takeIf { it.isFinite() }?.let {
+            body.put("locationAccuracy", it.toDouble())
+        }
+    }
+
     private fun errorMessage(text: String, fallback: String): String {
         val json = runCatching { JSONObject(text) }.getOrNull()
         val message = json?.optString("error")?.takeIf { it.isNotBlank() }
@@ -220,6 +235,6 @@ class MobileApi {
 
     private fun normalizeBase(baseUrl: String): String {
         val trimmed = baseUrl.trim().trimEnd('/')
-        return if (trimmed.isBlank()) "http://10.0.2.2:3000" else trimmed
+        return if (trimmed.isBlank()) "https://enforcement.mva.ng" else trimmed
     }
 }

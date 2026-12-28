@@ -28,6 +28,10 @@ try {
     ["vehicles", "vehicle_colour", "VARCHAR(80) NULL"],
     ["vehicles", "chassis_number", "VARCHAR(120) NULL"],
     ["vehicles", "engine_number", "VARCHAR(120) NULL"],
+    ["devices", "latitude", "DECIMAL(10,7) NULL"],
+    ["devices", "longitude", "DECIMAL(10,7) NULL"],
+    ["devices", "location_accuracy_m", "DOUBLE NULL"],
+    ["devices", "location_updated_at", "DATETIME NULL"],
   ];
   for (const [table, column, ddl] of extraColumns) {
     const [rows] = await connection.query(

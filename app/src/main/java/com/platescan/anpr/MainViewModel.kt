@@ -18,6 +18,8 @@ import com.platescan.anpr.anpr.ImageUtils
 import com.platescan.anpr.anpr.LiveDetection
 import com.platescan.anpr.anpr.MobileApi
 import com.platescan.anpr.data.AppSettings
+import com.platescan.anpr.data.DeviceLocation
+import com.platescan.anpr.data.DeviceLocationProvider
 import com.platescan.anpr.data.DeviceStore
 import com.platescan.anpr.data.PendingScan
 import com.platescan.anpr.data.ScanRecord
@@ -127,6 +129,8 @@ class MainViewModel(
 
     val deviceId: String get() = deviceStore.deviceId
     val deviceName: String get() = deviceStore.deviceName
+
+    private val locationProvider = DeviceLocationProvider(application)
 
     private val messageQueue = ArrayDeque<DeviceMessageUi>()
     private val presentedMessageIds = mutableSetOf<Long>()
@@ -429,6 +433,7 @@ class MainViewModel(
                 plate = current.plate,
                 deviceId = deviceStore.deviceId,
                 deviceName = deviceStore.deviceName,
+                location = currentDeviceLocation(),
             )
             if (result.status == "suspended") {
                 deviceSuspended = true
@@ -468,6 +473,7 @@ class MainViewModel(
                 plate = plate,
                 deviceId = deviceStore.deviceId,
                 deviceName = deviceStore.deviceName,
+                location = currentDeviceLocation(),
             )
             if (result.status == "suspended") {
                 deviceSuspended = true
@@ -534,16 +540,19 @@ class MainViewModel(
         )
 
     private fun unreachableMessage(): String {
-        val base = settings.value.apiBaseUrl.trim().ifBlank { "http://10.0.2.2:3000" }
+        val base = settings.value.apiBaseUrl.trim().ifBlank { "https://enforcement.mva.ng" }
         return "Could not reach the search server at $base. " +
-            "If you are using a physical phone: make sure the web app is running, " +
-            "then open Settings → Search server and set your computer's LAN address " +
-            "(for example http://192.168.1.20:3000), or connect the phone by USB, run " +
-            "\"adb reverse tcp:3000 tcp:3000\" and use http://127.0.0.1:3000."
+            "Check your internet connection and try again, or open Settings → Search server " +
+            "to change the server address."
     }
 
-    /** Heartbeat: refreshes device status (active/suspended) and collects pushed messages. */
+    /** Best-effort device location; null when permission is missing or no fix is available. */
+    private suspend fun currentDeviceLocation(): DeviceLocation? =
+        runCatching { locationProvider.currentLocation() }.getOrNull()
+
+    /** Heartbeat: refreshes device status (active/suspended), location and pushed messages. */
     private suspend fun pollDevice() {
+        val location = currentDeviceLocation()
         val result = runCatching {
             mobileApi.pollDevice(
                 baseUrl = settings.value.apiBaseUrl,
@@ -551,6 +560,7 @@ class MainViewModel(
                 deviceName = deviceStore.deviceName,
                 model = deviceStore.model,
                 osVersion = deviceStore.osVersion,
+                location = location,
             )
         }.getOrNull() ?: return
 

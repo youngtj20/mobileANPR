@@ -162,7 +162,9 @@ Change these before exposing the server. You can also create more users in the d
 - `search_logs` — user (nullable, legacy), device id/name, plate, timestamp, status
   (`success` / `not_found` / `error` / `suspended`), result summary, linked vehicle.
 - `devices` — device id (unique), device name, model/OS/app version, status (`active` /
-  `suspended`), suspended reason/time, last seen, timestamps.
+  `suspended`), suspended reason/time, last seen, last known GPS location (`latitude`,
+  `longitude`, `location_accuracy_m`, `location_updated_at`), timestamps. The device detail page
+  shows the last known location on an OpenStreetMap map when coordinates are available.
 - `message_templates` — predefined messages (`template_key`, category, title, body).
 - `device_messages` — targeted push messages: device, category (`admin` / `customer` /
   `predefined`), title, body, template key, created by, delivered/read timestamps.
@@ -197,7 +199,7 @@ cookies set by login (dashboard).
 
 | Method | Path | Body | Notes |
 | --- | --- | --- | --- |
-| `POST` | `/api/device/poll` | `{ deviceId, deviceName?, model?, osVersion?, appVersion? }` | Registers/refreshes the device; returns `{ device: { status, suspendedReason }, messages: [...] }` and marks messages delivered. |
+| `POST` | `/api/device/poll` | `{ deviceId, deviceName?, model?, osVersion?, appVersion?, latitude?, longitude?, locationAccuracy? }` | Registers/refreshes the device (and updates its last known location when coordinates are sent); returns `{ device: { status, suspendedReason }, messages: [...] }` and marks messages delivered. |
 | `POST` | `/api/device/messages/ack` | `{ deviceId, messageIds: number[] }` | Marks messages as read. |
 
 ### Mobile search
@@ -205,8 +207,19 @@ cookies set by login (dashboard).
 `POST /api/vehicle/search` — no login required; requires `deviceId` + `deviceName`. Body:
 
 ```json
-{ "plate": "GWA 277 BR", "deviceId": "device-uuid", "deviceName": "Pixel 8" }
+{
+  "plate": "GWA 277 BR",
+  "deviceId": "device-uuid",
+  "deviceName": "Pixel 8",
+  "latitude": 9.0765,
+  "longitude": 7.3986,
+  "locationAccuracy": 12.5
+}
 ```
+
+`latitude`, `longitude` and `locationAccuracy` are optional (present when the mobile app has
+location permission). They update the device's last known location, which administrators can view
+on the map in **Dashboard → Devices → device detail**.
 
 Response:
 
@@ -315,10 +328,13 @@ The Android app in the parent folder uses this backend:
   device is suspended (shown as a banner, searches disabled) and receives admin/customer/
   predefined push messages as dialogs. Messages are acknowledged with
   `POST /api/device/messages/ack`.
-- The server address is configurable in **Settings → Search server** (default
-  `http://10.0.2.2:3000`, which reaches the host machine from the Android emulator). On a
-  physical phone use your computer's LAN address (e.g. `http://192.168.1.20:3000`) or a
-  deployed HTTPS URL. Device name + device id are shown in Settings.
+- The app's default server is **`https://enforcement.mva.ng`**. The address is configurable in
+  **Settings → Search server** (use e.g. `http://10.0.2.2:3000` on an emulator or your LAN
+  address for local development). Device name + device id are shown in Settings.
+- When location permission is granted, every search and heartbeat includes the device's
+  latitude, longitude and accuracy. Admins see the last known position on an OpenStreetMap map
+  in **Dashboard → Devices → device detail** (plus links to open it in Google Maps /
+  OpenStreetMap). The map is an embedded OpenStreetMap iframe and needs no API key.
 - The external Bearer token is never present in the mobile app.
 
 > Debug Android builds allow cleartext HTTP for local development. Release builds keep

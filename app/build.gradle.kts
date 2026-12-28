@@ -17,7 +17,7 @@ android {
         versionName = "1.0.0"
 
         val apiBaseUrl = (project.findProperty("platescan.apiBaseUrl") as? String)
-            ?: "http://10.0.2.2:3000"
+            ?: "https://enforcement.mva.ng"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
 
         vectorDrawables {

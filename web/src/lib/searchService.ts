@@ -74,6 +74,9 @@ export async function performVehicleSearch(input: {
   osVersion?: string | null;
   appVersion?: string | null;
   ip?: string | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  locationAccuracy?: number | string | null;
 }): Promise<VehicleSearchResult> {
   const plate = normalizePlate(input.plateRaw);
   const device = await upsertDevice({
@@ -83,6 +86,9 @@ export async function performVehicleSearch(input: {
     osVersion: input.osVersion ?? null,
     appVersion: input.appVersion ?? null,
     ip: input.ip ?? null,
+    latitude: input.latitude ?? null,
+    longitude: input.longitude ?? null,
+    locationAccuracy: input.locationAccuracy ?? null,
   });
 
   async function writeLog(

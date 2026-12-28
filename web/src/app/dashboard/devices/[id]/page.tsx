@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, MessageSquare, Search, Smartphone } from "lucide-react";
+import { ArrowLeft, MapPin, MessageSquare, Search, Smartphone } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 import { getDeviceDetail } from "@/lib/devices";
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
@@ -61,6 +61,31 @@ export default async function DeviceDetailPage({
   }
 
   const { device, recentSearches, messages } = detail;
+
+  const latValue =
+    device.latitude === null || device.latitude === undefined ? Number.NaN : Number(device.latitude);
+  const lngValue =
+    device.longitude === null || device.longitude === undefined
+      ? Number.NaN
+      : Number(device.longitude);
+  const hasLocation = Number.isFinite(latValue) && Number.isFinite(lngValue);
+  const accuracyRaw =
+    device.location_accuracy_m === null || device.location_accuracy_m === undefined
+      ? Number.NaN
+      : Number(device.location_accuracy_m);
+  const accuracyMeters = Number.isFinite(accuracyRaw) ? accuracyRaw : null;
+  const mapSpan = Math.max(0.003, Math.min(0.05, ((accuracyMeters ?? 150) / 111_000) * 3));
+  const bbox = `${(lngValue - mapSpan).toFixed(6)},${(latValue - mapSpan).toFixed(6)},${(lngValue + mapSpan).toFixed(6)},${(latValue + mapSpan).toFixed(6)}`;
+  const marker = `${latValue.toFixed(6)},${lngValue.toFixed(6)}`;
+  const mapEmbedUrl = hasLocation
+    ? `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${encodeURIComponent(marker)}`
+    : "";
+  const googleMapsUrl = hasLocation
+    ? `https://www.google.com/maps?q=${latValue.toFixed(6)},${lngValue.toFixed(6)}`
+    : "";
+  const osmUrl = hasLocation
+    ? `https://www.openstreetmap.org/?mlat=${latValue.toFixed(6)}&mlon=${lngValue.toFixed(6)}#map=16/${latValue.toFixed(6)}/${lngValue.toFixed(6)}`
+    : "";
 
   return (
     <div className="page">
@@ -136,6 +161,63 @@ export default async function DeviceDetailPage({
               <div className="kv-value">{formatDateTime(device.updated_at)}</div>
             </div>
           </div>
+        </section>
+
+        <section className="card">
+          <div className="card-title">
+            <span className="title-icon">
+              <MapPin size={14} />
+            </span>
+            Device location
+          </div>
+          <div className="card-sub">
+            Last GPS position reported by the mobile app on a search or heartbeat
+          </div>
+          {hasLocation ? (
+            <>
+              <div className="location-meta">
+                <span>
+                  <strong>Latitude:</strong> <span className="mono">{latValue.toFixed(6)}</span>
+                </span>
+                <span>
+                  <strong>Longitude:</strong> <span className="mono">{lngValue.toFixed(6)}</span>
+                </span>
+                <span>
+                  <strong>Accuracy:</strong>{" "}
+                  {accuracyMeters !== null ? `±${Math.round(accuracyMeters)} m` : "—"}
+                </span>
+                <span>
+                  <strong>Last located:</strong> {formatDateTime(device.location_updated_at)}
+                </span>
+              </div>
+              <div className="map-frame">
+                <iframe
+                  src={mapEmbedUrl}
+                  title={`Map showing the location of ${device.device_name || "this device"}`}
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                />
+              </div>
+              <div className="map-links">
+                <a
+                  className="btn btn-ghost"
+                  href={googleMapsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open in Google Maps
+                </a>
+                <a className="btn btn-ghost" href={osmUrl} target="_blank" rel="noreferrer">
+                  Open in OpenStreetMap
+                </a>
+              </div>
+            </>
+          ) : (
+            <div className="empty">
+              No location has been reported by this device yet. Location is sent when the mobile
+              app has location permission and performs a search or heartbeat.
+            </div>
+          )}
         </section>
 
         <section className="card">

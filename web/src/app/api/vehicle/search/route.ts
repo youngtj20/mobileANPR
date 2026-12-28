@@ -10,6 +10,9 @@ type SearchBody = {
   model?: string;
   osVersion?: string;
   appVersion?: string;
+  latitude?: number | string;
+  longitude?: number | string;
+  locationAccuracy?: number | string;
 };
 
 /**
@@ -40,6 +43,9 @@ export async function POST(request: Request) {
       osVersion: body?.osVersion ?? null,
       appVersion: body?.appVersion ?? null,
       ip: clientIp(request),
+      latitude: body?.latitude ?? null,
+      longitude: body?.longitude ?? null,
+      locationAccuracy: body?.locationAccuracy ?? null,
     });
   } catch {
     return errorResponse("Invalid device id", 400);

@@ -34,7 +34,50 @@ export type DeviceUpsertInput = {
   osVersion?: string | null;
   appVersion?: string | null;
   ip?: string | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  locationAccuracy?: number | string | null;
 };
+
+export type DeviceLocation = {
+  latitude: number;
+  longitude: number;
+  accuracy: number | null;
+};
+
+/**
+ * Validates a device-reported GPS fix. Returns null when either coordinate is missing, not a
+ * finite number, or out of range; coordinates are rounded to the DECIMAL(10,7) column precision.
+ */
+export function normalizeLocation(input: {
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  locationAccuracy?: number | string | null;
+}): DeviceLocation | null {
+  if (input.latitude === null || input.latitude === undefined) return null;
+  if (input.longitude === null || input.longitude === undefined) return null;
+  if (String(input.latitude).trim() === "" || String(input.longitude).trim() === "") return null;
+
+  const latitude = Number(input.latitude);
+  const longitude = Number(input.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
+
+  const accuracyRaw = input.locationAccuracy;
+  const accuracyNumber =
+    accuracyRaw === null || accuracyRaw === undefined || String(accuracyRaw).trim() === ""
+      ? Number.NaN
+      : Number(accuracyRaw);
+  const accuracy = Number.isFinite(accuracyNumber)
+    ? Math.min(Math.max(accuracyNumber, 0), 1_000_000)
+    : null;
+
+  return {
+    latitude: Math.round(latitude * 1e7) / 1e7,
+    longitude: Math.round(longitude * 1e7) / 1e7,
+    accuracy,
+  };
+}
 
 /** Registers a device on first contact and refreshes its metadata / last-seen time. */
 export async function upsertDevice(input: DeviceUpsertInput): Promise<DeviceRow> {
@@ -43,9 +86,13 @@ export async function upsertDevice(input: DeviceUpsertInput): Promise<DeviceRow>
     throw new Error("Invalid device id");
   }
 
+  const location = normalizeLocation(input);
+
   await execute(
-    `INSERT INTO devices (device_id, device_name, model, os_version, app_version, last_seen_at, last_seen_ip)
-     VALUES (?, ?, ?, ?, ?, NOW(), ?)
+    `INSERT INTO devices
+       (device_id, device_name, model, os_version, app_version, last_seen_at, last_seen_ip,
+        latitude, longitude, location_accuracy_m, location_updated_at)
+     VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, IF(? = 1, NOW(), NULL))
      ON DUPLICATE KEY UPDATE
        device_name = COALESCE(VALUES(device_name), device_name),
        model = COALESCE(VALUES(model), model),
@@ -53,6 +100,10 @@ export async function upsertDevice(input: DeviceUpsertInput): Promise<DeviceRow>
        app_version = COALESCE(VALUES(app_version), app_version),
        last_seen_at = NOW(),
        last_seen_ip = COALESCE(VALUES(last_seen_ip), last_seen_ip),
+       latitude = COALESCE(VALUES(latitude), latitude),
+       longitude = COALESCE(VALUES(longitude), longitude),
+       location_accuracy_m = COALESCE(VALUES(location_accuracy_m), location_accuracy_m),
+       location_updated_at = IF(VALUES(latitude) IS NOT NULL, NOW(), location_updated_at),
        updated_at = CURRENT_TIMESTAMP`,
     [
       deviceId,
@@ -61,6 +112,10 @@ export async function upsertDevice(input: DeviceUpsertInput): Promise<DeviceRow>
       cleanText(input.osVersion, 80),
       cleanText(input.appVersion, 40),
       cleanText(input.ip, 64),
+      location?.latitude ?? null,
+      location?.longitude ?? null,
+      location?.accuracy ?? null,
+      location ? 1 : null,
     ],
   );
 

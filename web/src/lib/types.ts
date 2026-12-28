@@ -103,6 +103,10 @@ export type DeviceRow = {
   suspended_reason: string | null;
   last_seen_at: string | null;
   last_seen_ip: string | null;
+  latitude: number | string | null;
+  longitude: number | string | null;
+  location_accuracy_m: number | string | null;
+  location_updated_at: string | null;
   created_at: string;
   updated_at: string;
 };

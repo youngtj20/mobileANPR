@@ -223,7 +223,7 @@ fun SettingsScreen(
                     SettingHeading(
                         icon = Icons.Rounded.Cloud,
                         title = "PlateScan backend",
-                        body = "Plate lookups are sent to this server. Use http://10.0.2.2:3000 on an emulator, or your computer's LAN address (e.g. http://192.168.1.20:3000) on a physical phone.",
+                        body = "Plate lookups are sent to this server. Default: https://enforcement.mva.ng — change it only if your administrator gives you a different address.",
                     )
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
@@ -232,7 +232,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text("Server URL") },
-                        placeholder = { Text("http://10.0.2.2:3000") },
+                        placeholder = { Text("https://enforcement.mva.ng") },
                         textStyle = monoStyle(13.sp, TextPrimary, FontWeight.Medium),
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(

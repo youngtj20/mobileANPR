@@ -149,6 +149,12 @@ import kotlin.math.max
 
 private val RailWidth = 236.dp
 
+private val APP_PERMISSIONS = arrayOf(
+    Manifest.permission.CAMERA,
+    Manifest.permission.ACCESS_FINE_LOCATION,
+    Manifest.permission.ACCESS_COARSE_LOCATION,
+)
+
 /**
  * Full camera experience: preview + live plate overlay + shutter + recent-reads rail
  * (landscape) + result confirmation panel + permission / error / progress states.
@@ -176,10 +182,10 @@ fun CameraScreen(
     var permissionAsked by rememberSaveable { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
         permissionAsked = true
-        hasPermission = granted
+        hasPermission = result[Manifest.permission.CAMERA] == true || hasCameraPermission(context)
     }
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -201,11 +207,11 @@ fun CameraScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Ask once automatically on entering the camera for the first time.
+    // Ask once automatically on entering the camera for the first time (camera + location).
     LaunchedEffect(Unit) {
-        if (!hasPermission && !permissionAsked) {
+        if ((!hasPermission || !hasLocationPermission(context)) && !permissionAsked) {
             permissionAsked = true
-            permissionLauncher.launch(Manifest.permission.CAMERA)
+            permissionLauncher.launch(APP_PERMISSIONS)
         }
     }
 
@@ -294,7 +300,7 @@ fun CameraScreen(
 
         if (!hasPermission) {
             PermissionView(
-                onAllow = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                onAllow = { permissionLauncher.launch(APP_PERMISSIONS) },
                 onOpenSettings = {
                     runCatching {
                         val intent = Intent(
@@ -512,6 +518,10 @@ fun CameraScreen(
 private fun hasCameraPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
+private fun hasLocationPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
 fun Context.findActivity(): Activity? {
     var current: Context? = this
     while (current is ContextWrapper) {
@@ -596,7 +606,7 @@ private fun PermissionView(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "PlateScan uses the rear camera to find licence plates and read them entirely on this phone. No internet connection is needed.",
+                text = "PlateScan uses the rear camera to find licence plates and read them entirely on this phone. Your device location is also shared with the dashboard so administrators know where the app is being used.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary,
                 textAlign = TextAlign.Center,
@@ -612,7 +622,7 @@ private fun PermissionView(
             ) {
                 Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Allow camera access", fontWeight = FontWeight.ExtraBold)
+                Text("Allow camera & location", fontWeight = FontWeight.ExtraBold)
             }
             Spacer(Modifier.height(10.dp))
             OutlinedButton(

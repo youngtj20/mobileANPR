@@ -1639,3 +1639,44 @@ textarea.input {
 @media (max-width: 620px) {
   .status-pill { display: none; }
 }
+
+/* Device location map (device detail) */
+.location-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 12px 0 14px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.location-meta strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.map-frame {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--tile-bg);
+}
+.map-frame iframe {
+  display: block;
+  width: 100%;
+  height: 340px;
+  border: 0;
+}
+html[data-theme="dark"] .map-frame iframe {
+  filter: saturate(0.86) brightness(0.92);
+}
+.map-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+@media (max-width: 640px) {
+  .map-frame iframe {
+    height: 260px;
+  }
+}
