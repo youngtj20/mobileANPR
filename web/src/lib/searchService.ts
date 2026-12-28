@@ -5,7 +5,7 @@ import {
   normalizePlate,
   subtractMonthsIso,
 } from "./documents";
-import { upsertDevice } from "./devices";
+import { normalizeLocation, upsertDevice } from "./devices";
 import { fetchVehicleServices } from "./vehicleApi";
 import type { DeviceRow, DocumentStatus } from "./types";
 
@@ -79,6 +79,11 @@ export async function performVehicleSearch(input: {
   locationAccuracy?: number | string | null;
 }): Promise<VehicleSearchResult> {
   const plate = normalizePlate(input.plateRaw);
+  const deviceLocation = normalizeLocation({
+    latitude: input.latitude ?? null,
+    longitude: input.longitude ?? null,
+    locationAccuracy: input.locationAccuracy ?? null,
+  });
   const device = await upsertDevice({
     deviceId: input.deviceId,
     deviceName: input.deviceName ?? null,
@@ -86,9 +91,9 @@ export async function performVehicleSearch(input: {
     osVersion: input.osVersion ?? null,
     appVersion: input.appVersion ?? null,
     ip: input.ip ?? null,
-    latitude: input.latitude ?? null,
-    longitude: input.longitude ?? null,
-    locationAccuracy: input.locationAccuracy ?? null,
+    latitude: deviceLocation?.latitude ?? null,
+    longitude: deviceLocation?.longitude ?? null,
+    locationAccuracy: deviceLocation?.accuracy ?? null,
   });
 
   async function writeLog(
@@ -98,9 +103,20 @@ export async function performVehicleSearch(input: {
   ): Promise<{ id: number; searchedAt: string | null }> {
     const result = await execute(
       `INSERT INTO search_logs
-         (user_id, username, device_id, device_name, plate_number, searched_at, status, result_summary, vehicle_id)
-       VALUES (NULL, NULL, ?, ?, ?, NOW(), ?, ?, ?)`,
-      [device.device_id, device.device_name, plate, status, summary.slice(0, 500), vehicleId],
+         (user_id, username, device_id, device_name, plate_number, searched_at, status, result_summary, vehicle_id,
+          latitude, longitude, location_accuracy_m)
+       VALUES (NULL, NULL, ?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?)`,
+      [
+        device.device_id,
+        device.device_name,
+        plate,
+        status,
+        summary.slice(0, 500),
+        vehicleId,
+        deviceLocation?.latitude ?? null,
+        deviceLocation?.longitude ?? null,
+        deviceLocation?.accuracy ?? null,
+      ],
     );
     const id = Number(result.insertId);
     const rows = await query<{ searched_at: string }>(

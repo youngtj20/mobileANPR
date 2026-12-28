@@ -160,7 +160,9 @@ Change these before exposing the server. You can also create more users in the d
   (`valid` / `expired` / `expiring_soon`), renewal date, source, duration (months), timestamps.
   Unique on `(vehicle_id, document_type)`.
 - `search_logs` — user (nullable, legacy), device id/name, plate, timestamp, status
-  (`success` / `not_found` / `error` / `suspended`), result summary, linked vehicle.
+  (`success` / `not_found` / `error` / `suspended`), result summary, linked vehicle, and the
+  device location snapshot attached to that request (`latitude`, `longitude`,
+  `location_accuracy_m`).
 - `devices` — device id (unique), device name, model/OS/app version, status (`active` /
   `suspended`), suspended reason/time, last seen, last known GPS location (`latitude`,
   `longitude`, `location_accuracy_m`, `location_updated_at`), timestamps. The device detail page
@@ -219,7 +221,9 @@ cookies set by login (dashboard).
 
 `latitude`, `longitude` and `locationAccuracy` are optional (present when the mobile app has
 location permission). They update the device's last known location, which administrators can view
-on the map in **Dashboard → Devices → device detail**.
+on the map in **Dashboard → Devices → device detail**, and every search-log row stores the
+coordinates that were attached to that request (shown in **Search logs** and included in the
+search-logs CSV export).
 
 Response:
 

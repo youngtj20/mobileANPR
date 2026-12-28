@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { Download, Filter, RotateCcw } from "lucide-react";
+import { LocationLink } from "@/components/LocationLink";
 import { PlateBadge } from "@/components/PlateBadge";
 import { VehicleLoader } from "@/components/VehicleLoader";
 import { formatDateTime, searchStatusLabel, statusBadgeClass } from "@/lib/format";
@@ -20,6 +21,9 @@ type SearchLog = {
   result_summary: string | null;
   vehicle_id: number | null;
   vehicle_type?: string | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  location_accuracy_m?: number | string | null;
 };
 
 type Filters = {
@@ -210,6 +214,7 @@ export function SearchLogsClient() {
                       <th>Time</th>
                       <th>User</th>
                       <th>Device</th>
+                      <th>Location</th>
                       <th>Plate</th>
                       <th>Status</th>
                       <th>Result summary</th>
@@ -230,6 +235,13 @@ export function SearchLogsClient() {
                               {log.device_id}
                             </div>
                           )}
+                        </td>
+                        <td style={{ fontSize: 12 }}>
+                          <LocationLink
+                            latitude={log.latitude}
+                            longitude={log.longitude}
+                            compact
+                          />
                         </td>
                         <td>
                           {log.vehicle_id ? (

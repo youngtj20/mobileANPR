@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, MapPin, MessageSquare, Search, Smartphone } from "lucide-react";
+import { LocationLink } from "@/components/LocationLink";
 import { getSessionUser } from "@/lib/auth";
 import { getDeviceDetail } from "@/lib/devices";
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
@@ -236,6 +237,7 @@ export default async function DeviceDetailPage({
                 <thead>
                   <tr>
                     <th>Time</th>
+                    <th>Location</th>
                     <th>Plate</th>
                     <th>Status</th>
                     <th>Summary</th>
@@ -246,6 +248,9 @@ export default async function DeviceDetailPage({
                     <tr key={log.id}>
                       <td className="mono" style={{ fontSize: 12 }}>
                         {formatDateTime(log.searched_at)}
+                      </td>
+                      <td style={{ fontSize: 12 }}>
+                        <LocationLink latitude={log.latitude} longitude={log.longitude} compact />
                       </td>
                       <td className="plate">{log.plate_number}</td>
                       <td>

@@ -9,6 +9,23 @@ export function formatDate(value: string | null | undefined): string {
   return String(value).slice(0, 10);
 }
 
+export function parseCoordinates(
+  lat: unknown,
+  lng: unknown,
+): { lat: number; lng: number } | null {
+  if (lat === null || lat === undefined || lng === null || lng === undefined) return null;
+  if (String(lat).trim() === "" || String(lng).trim() === "") return null;
+  const latitude = Number(lat);
+  const longitude = Number(lng);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
+  return { lat: latitude, lng: longitude };
+}
+
+export function googleMapsLink(lat: number, lng: number): string {
+  return `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+}
+
 export function statusBadgeClass(status: string): string {
   switch (status) {
     case "valid":

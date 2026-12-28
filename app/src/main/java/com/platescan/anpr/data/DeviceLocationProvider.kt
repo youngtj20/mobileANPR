@@ -32,6 +32,7 @@ class DeviceLocationProvider(context: Context) {
     private val appContext = context.applicationContext
     private val locationManager =
         appContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+    private val prefs = appContext.getSharedPreferences("platescan_location", Context.MODE_PRIVATE)
 
     fun hasPermission(): Boolean {
         val fine = ContextCompat.checkSelfPermission(
@@ -48,22 +49,58 @@ class DeviceLocationProvider(context: Context) {
     /**
      * Returns the best available location: a recent last-known fix is used immediately; otherwise
      * a single fresh fix is requested (network provider first for speed, GPS when only GPS is
-     * enabled) and the newer of the fresh / last-known fixes wins.
+     * enabled) and the newer of the fresh / last-known fixes wins. If no fix is available right
+     * now, the most recent location previously obtained is returned so every search request still
+     * carries the last known device position.
      */
     suspend fun currentLocation(timeoutMs: Long = 2500L): DeviceLocation? =
         withContext(Dispatchers.IO) {
             if (!hasPermission()) return@withContext null
-            val manager = locationManager ?: return@withContext null
-
-            val last = lastKnownBest(manager)
+            val manager = locationManager
+            val last = manager?.let { runCatching { lastKnownBest(it) }.getOrNull() }
             if (last != null && System.currentTimeMillis() - last.time <= FRESH_FIX_MS) {
+                cache(last)
                 return@withContext last.toDeviceLocation()
             }
 
-            val fresh = runCatching { requestSingleFix(manager, timeoutMs) }.getOrNull()
-            val best = listOfNotNull(fresh, last).maxByOrNull { it.time } ?: return@withContext null
-            best.toDeviceLocation()
+            val fresh = if (manager != null) {
+                runCatching { requestSingleFix(manager, timeoutMs) }.getOrNull()
+            } else {
+                null
+            }
+            val best = listOfNotNull(fresh, last).maxByOrNull { it.time }
+            if (best != null) {
+                cache(best)
+                val current = best.toDeviceLocation()
+                if (current != null) return@withContext current
+            }
+            cachedLocation()?.toDeviceLocation()
         }
+
+    private fun cachedLocation(): Location? {
+        val lat = prefs.getString(KEY_LAT, null)?.toDoubleOrNull() ?: return null
+        val lng = prefs.getString(KEY_LNG, null)?.toDoubleOrNull() ?: return null
+        return Location("cached").apply {
+            latitude = lat
+            longitude = lng
+            time = prefs.getLong(KEY_TIME, 0L)
+            val cachedAccuracy = prefs.getString(KEY_ACCURACY, null)?.toFloatOrNull()
+            if (cachedAccuracy != null && cachedAccuracy.isFinite()) accuracy = cachedAccuracy
+        }
+    }
+
+    private fun cache(location: Location) {
+        val editor = prefs.edit()
+            .putString(KEY_LAT, location.latitude.toString())
+            .putString(KEY_LNG, location.longitude.toString())
+            .putLong(KEY_TIME, location.time)
+        if (location.hasAccuracy() && location.accuracy.isFinite()) {
+            editor.putString(KEY_ACCURACY, location.accuracy.toString())
+        } else {
+            editor.remove(KEY_ACCURACY)
+        }
+        editor.apply()
+    }
 
     @SuppressLint("MissingPermission")
     private fun lastKnownBest(manager: LocationManager): Location? {
@@ -128,5 +165,9 @@ class DeviceLocationProvider(context: Context) {
 
     private companion object {
         const val FRESH_FIX_MS = 120_000L
+        const val KEY_LAT = "lat"
+        const val KEY_LNG = "lng"
+        const val KEY_ACCURACY = "accuracy"
+        const val KEY_TIME = "time"
     }
 }

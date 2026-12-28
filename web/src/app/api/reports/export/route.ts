@@ -27,7 +27,19 @@ export async function GET(request: Request) {
       to: sp.get("to") ?? undefined,
     });
     const csv = toCsv(
-      ["ID", "User", "Device ID", "Device name", "Plate", "Status", "Result summary", "Searched at"],
+      [
+        "ID",
+        "User",
+        "Device ID",
+        "Device name",
+        "Plate",
+        "Status",
+        "Result summary",
+        "Searched at",
+        "Latitude",
+        "Longitude",
+        "Accuracy (m)",
+      ],
       rows.map((r) => [
         r.id,
         r.username ?? "",
@@ -37,6 +49,9 @@ export async function GET(request: Request) {
         r.status,
         r.result_summary ?? "",
         r.searched_at,
+        r.latitude ?? "",
+        r.longitude ?? "",
+        r.location_accuracy_m ?? "",
       ]),
     );
     return csvResponse(`platescan-search-logs-${stamp}.csv`, csv);

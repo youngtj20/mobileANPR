@@ -7,3 +7,5 @@
 - In the mobile result sheet, document status should be the visual emphasis: push back until the status text is large, and keep the plate badge compact (sacrifice plate background/font size rather than status legibility). Confidence: 0.6
 - UI changes are expected to keep web dashboard and Android app in parity — applying a visual treatment in one client should be mirrored in the other. Confidence: 0.6
 - Keep all secrets and third-party API tokens in `.env.local` only — never hardcoded, and never shipped to the mobile client; the app must authenticate as a user against the server, which holds the external Bearer token server-side. Confidence: 0.85
+- Build outputs and other large generated artifacts (e.g. `dist/*.apk`, DB backup dumps) must be gitignored and never committed — deliver binaries via GitHub Releases, not the repo. Confidence: 0.7
+- Device-reported metadata such as GPS location belongs on every request the app sends (every search, plus heartbeat) and must be snapshotted per log row, not only stored as the latest state on the device record. Confidence: 0.6

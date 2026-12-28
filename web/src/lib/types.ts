@@ -74,6 +74,9 @@ export type SearchLogRow = {
   result_summary: string | null;
   vehicle_id: number | null;
   vehicle_type?: string | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  location_accuracy_m?: number | string | null;
 };
 
 export type RoleRow = {

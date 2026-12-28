@@ -32,6 +32,9 @@ try {
     ["devices", "longitude", "DECIMAL(10,7) NULL"],
     ["devices", "location_accuracy_m", "DOUBLE NULL"],
     ["devices", "location_updated_at", "DATETIME NULL"],
+    ["search_logs", "latitude", "DECIMAL(10,7) NULL"],
+    ["search_logs", "longitude", "DECIMAL(10,7) NULL"],
+    ["search_logs", "location_accuracy_m", "DOUBLE NULL"],
   ];
   for (const [table, column, ddl] of extraColumns) {
     const [rows] = await connection.query(
