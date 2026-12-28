@@ -17,6 +17,9 @@
 /.next/
 /out/
 
+# pm2 logs
+/logs/
+
 # production
 /build
 

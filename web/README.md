@@ -64,6 +64,40 @@ npm run start
 
 Open <http://localhost:3000>. You will be redirected to `/login`.
 
+### Production with PM2
+
+`web/ecosystem.config.cjs` runs the production server with PM2: `next start` on `0.0.0.0:3000`
+(reachable from phones on the LAN), loads `.env.local` automatically, restarts on crash, and
+writes logs to `web/logs/`.
+
+```powershell
+cd web
+npm ci                 # or npm install
+npm run build
+pm2 start ecosystem.config.cjs
+pm2 save               # persist the process list
+```
+
+On Windows, enable start-on-login so the app comes back after a reboot:
+
+```powershell
+npm install -g pm2-windows-startup
+pm2-startup install
+pm2 save
+```
+
+Useful commands:
+
+- `pm2 status` — process state
+- `pm2 logs platescan-web` — live logs (also `web/logs/pm2-out.log` and `web/logs/pm2-error.log`)
+- `pm2 reload ecosystem.config.cjs --update-env` — reload after rebuilding (`npm run build`)
+- `pm2 restart platescan-web` / `pm2 stop platescan-web` / `pm2 delete platescan-web`
+- `npm run start:pm2` / `npm run reload:pm2` — shortcuts from `web/package.json`
+
+Change the port or bind address in `ecosystem.config.cjs` (`args` and `PORT`/`HOSTNAME`). If
+phones on the LAN cannot reach the server, allow inbound TCP 3000 in Windows Defender Firewall.
+Before exposing the dashboard over HTTPS, set `COOKIE_SECURE=true` in `.env.local`.
+
 The first administrator is created from `.env.local`:
 
 - username: `SEED_ADMIN_USERNAME` (`admin`)
