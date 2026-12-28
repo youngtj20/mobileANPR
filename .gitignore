@@ -12,3 +12,5 @@
 *.aab
 # Local build outputs — APKs are distributed via GitHub Releases, not committed
 /dist/
+# Local database backups
+/backups/

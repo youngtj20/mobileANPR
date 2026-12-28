@@ -121,6 +121,10 @@ Change these before exposing the server. You can also create more users in the d
 | Variable | Description |
 | --- | --- |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | MySQL connection. Default `127.0.0.1`, `3306`, `root`, empty, `platescan`. |
+| `DB_ALLOW_PUBLIC_KEY_RETRIEVAL` | Default `true`. Fetches the server's RSA public key so MySQL 8's `caching_sha2_password` works over a non-TLS connection (needed on many production servers). Set `false` when connecting over TLS and you want this disabled. |
+| `DB_SSL` | Set `true` to connect to MySQL over TLS. |
+| `DB_SSL_CA` | Optional path to a CA certificate (PEM) used to verify the MySQL server certificate when `DB_SSL=true`. |
+| `DB_SSL_REJECT_UNAUTHORIZED` | Override certificate verification for the MySQL TLS connection. Default: `true` when `DB_SSL_CA` is set, otherwise `false` (encrypted but unverified). |
 | `AUTH_SECRET` | Long random secret used to sign JWTs. Required. |
 | `ACCESS_TOKEN_TTL_SECONDS` | Access-token lifetime in seconds (default `3600`). |
 | `REFRESH_TOKEN_TTL_SECONDS` | Refresh-token lifetime in seconds (default `2592000` = 30 days). |
@@ -130,6 +134,13 @@ Change these before exposing the server. You can also create more users in the d
 | `EXPIRING_SOON_DAYS` | A document expiring within this many days is `expiring_soon` (default `30`). |
 | `COOKIE_SECURE` | Set to `true` when serving the dashboard over HTTPS (default not set / `false` for local HTTP). |
 | `APP_URL` | Public URL of this app (documentation / links). |
+
+> **Troubleshooting `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`:** MySQL 8 (`caching_sha2_password`)
+> cannot complete authentication over plain TCP without the server's RSA public key. The app
+> and all `scripts/*.mjs` DB scripts now set `allowPublicKeyRetrieval` from
+> `DB_ALLOW_PUBLIC_KEY_RETRIEVAL` (default `true`). If you set it to `false`, enable TLS
+> (`DB_SSL=true`, ideally with `DB_SSL_CA`) instead. `DB_PASSWORD` must be set correctly for the
+> production MySQL user.
 
 ---
 
