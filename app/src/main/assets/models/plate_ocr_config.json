@@ -1,0 +1,10 @@
+{
+  "model": "cct-xs-v2-global-model",
+  "maxPlateSlots": 10,
+  "alphabet": "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_",
+  "padChar": "_",
+  "imgHeight": 64,
+  "imgWidth": 128,
+  "keepAspectRatio": false,
+  "imageColorMode": "rgb"
+}
