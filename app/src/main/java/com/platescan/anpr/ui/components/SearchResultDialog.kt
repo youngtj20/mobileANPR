@@ -184,6 +184,7 @@ fun SearchResultDialog(
                         vehicleType = result.vehicleType,
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                         maxWidth = 150.dp,
+                        notFound = result.status == "not_found",
                     )
 
                     Spacer(Modifier.height(10.dp))

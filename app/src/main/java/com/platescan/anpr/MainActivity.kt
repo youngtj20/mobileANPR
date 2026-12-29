@@ -176,7 +176,6 @@ private fun PlateScanApp(app: AnprApplication) {
                     onHapticsChange = vm::setHaptics,
                     onFlashChange = vm::setFlash,
                     onSpeedChange = vm::setScanSpeed,
-                    onApiBaseUrlChange = vm::setApiBaseUrl,
                     onExportCsv = vm::exportCsv,
                     onClearAll = vm::clearAllScans,
                 )

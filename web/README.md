@@ -332,9 +332,10 @@ The Android app in the parent folder uses this backend:
   device is suspended (shown as a banner, searches disabled) and receives admin/customer/
   predefined push messages as dialogs. Messages are acknowledged with
   `POST /api/device/messages/ack`.
-- The app's default server is **`https://enforcement.mva.ng`**. The address is configurable in
-  **Settings → Search server** (use e.g. `http://10.0.2.2:3000` on an emulator or your LAN
-  address for local development). Device name + device id are shown in Settings.
+- The app's server is **`https://enforcement.mva.ng`**, compiled in from `gradle.properties`
+  (`platescan.apiBaseUrl`; override for local development, e.g. `http://10.0.2.2:3000` on an
+  emulator). The address is not shown or editable in the app's Settings — users only see the
+  device name and device id there.
 - When location permission is granted, every search and heartbeat includes the device's
   latitude, longitude and accuracy. Admins see the last known position on an OpenStreetMap map
   in **Dashboard → Devices → device detail** (plus links to open it in Google Maps /

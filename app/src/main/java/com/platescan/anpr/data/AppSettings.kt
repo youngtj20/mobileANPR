@@ -32,28 +32,17 @@ class SettingsRepository(context: Context) {
     private val _settings = MutableStateFlow(read())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
-    private fun read(): AppSettings {
-        // Older builds saved the emulator default; treat it as unset so the production default applies.
-        val storedApiBase = prefs.getString(KEY_API_BASE, null)?.trim()?.trimEnd('/')
-        val apiBaseUrl = if (
-            storedApiBase.isNullOrBlank() ||
-            storedApiBase.equals(LEGACY_DEFAULT_API_BASE, ignoreCase = true)
-        ) {
-            BuildConfig.API_BASE_URL
-        } else {
-            storedApiBase
-        }
-        return AppSettings(
-            countryCode = prefs.getString(KEY_COUNTRY, PlateCountry.NIGERIA.code) ?: PlateCountry.NIGERIA.code,
-            liveDetection = prefs.getBoolean(KEY_LIVE, true),
-            haptics = prefs.getBoolean(KEY_HAPTICS, true),
-            flash = prefs.getBoolean(KEY_FLASH, false),
-            scanSpeed = runCatching {
-                ScanSpeed.valueOf(prefs.getString(KEY_SPEED, ScanSpeed.BALANCED.name) ?: ScanSpeed.BALANCED.name)
-            }.getOrDefault(ScanSpeed.BALANCED),
-            apiBaseUrl = apiBaseUrl,
-        )
-    }
+    private fun read(): AppSettings = AppSettings(
+        countryCode = prefs.getString(KEY_COUNTRY, PlateCountry.NIGERIA.code) ?: PlateCountry.NIGERIA.code,
+        liveDetection = prefs.getBoolean(KEY_LIVE, true),
+        haptics = prefs.getBoolean(KEY_HAPTICS, true),
+        flash = prefs.getBoolean(KEY_FLASH, false),
+        scanSpeed = runCatching {
+            ScanSpeed.valueOf(prefs.getString(KEY_SPEED, ScanSpeed.BALANCED.name) ?: ScanSpeed.BALANCED.name)
+        }.getOrDefault(ScanSpeed.BALANCED),
+        // The server address is fixed at build time and is not user-editable or displayed.
+        apiBaseUrl = BuildConfig.API_BASE_URL,
+    )
 
     fun update(transform: (AppSettings) -> AppSettings) {
         val updated = transform(_settings.value)
@@ -75,6 +64,5 @@ class SettingsRepository(context: Context) {
         private const val KEY_FLASH = "flash"
         private const val KEY_SPEED = "scan_speed"
         private const val KEY_API_BASE = "api_base_url"
-        private const val LEGACY_DEFAULT_API_BASE = "http://10.0.2.2:3000"
     }
 }

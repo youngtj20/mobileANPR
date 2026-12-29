@@ -7,7 +7,7 @@ Take a photo (or import one), let PlateScan find and read the plate entirely on 
 - **App name:** PlateScan ANPR
 - **Version:** 1.0.0 (`versionCode` 1)
 - **Min Android:** 8.0 (API 26) · **Target / compile:** Android 15 (API 35)
-- **Built with:** Kotlin 2.0.21 · Jetpack Compose (Material 3) · CameraX 1.4.1 · ONNX Runtime Android 1.23.2 · YOLOv9 plate detector (`open-image-models`) · fast-plate-ocr CCT OCR · OpenCV 4.11.0 + ML Kit Latin OCR (fallbacks) · Room 2.6.1 · Coil 2.7.0
+- **Built with:** Kotlin 2.0.21 · Jetpack Compose (Material 3) · CameraX 1.4.1 · ONNX Runtime Android 1.23.2 · YOLOv9 plate detector (`open-image-models`) · fast-plate-ocr CCT OCR · Room 2.6.1 · Coil 2.7.0
 - **Backend & dashboard (`web/`):** Next.js 16 (App Router, TypeScript) + MySQL · admin login, search logs, vehicles/documents, roles & permissions, CSV exports — see [`web/README.md`](web/README.md)
 - **APK:** [`dist/PlateScanANPR-debug.apk`](dist/PlateScanANPR-debug.apk) (debug-signed, installable directly)
 
@@ -19,7 +19,7 @@ The UI follows the supplied reference image (`anpr-lpr-mobile-app-product-image-
 
 ### Camera HUD (Camera tab)
 - Full-bleed rear-camera preview (CameraX) with a dark control-room theme.
-- **Live plate detection:** frames are analysed on-device (YOLOv9 ONNX detector → fast-plate-ocr CCT OCR → country parser, with OpenCV + ML Kit fallbacks) and a detected plate is highlighted directly over the preview with a label chip (country badge, plate text, confidence). Tap the **LIVE SCAN** pill to pause/resume.
+- **Live plate detection:** frames are analysed on-device (YOLOv9 ONNX detector → fast-plate-ocr CCT OCR → country parser) and a detected plate is highlighted directly over the preview with a label chip (country badge, plate text, confidence). Tap the **LIVE SCAN** pill to pause/resume.
 - **Shutter:** high-resolution still capture with a brief flash/haptic (if enabled), then automatic recognition with an on-screen “Reading plate on-device…” state.
 - **Gallery import:** pick a photo through the system photo picker (no storage permission needed) and run the same recognition pipeline on it.
 - **Landscape recent-reads rail:** shows the latest saved scans (vehicle crop, country badge, time, plate, verified tick). Tap a card to open its detail view.
@@ -63,7 +63,8 @@ After a photo is analysed, an adaptive confirmation panel opens:
 
 ## 2. How recognition works
 
-Everything runs locally; the app has **no internet permission** (see §5).
+Recognition runs entirely on-device (ONNX Runtime only); the app's network use is limited to the
+plate-search backend (see §5).
 
 ```
 Photo (CameraX JPEG or imported image)
@@ -75,16 +76,12 @@ ImageUtils.loadBitmap ── EXIF rotation, max 2560 px, ARGB_8888
 OnnxPlateDetector (YOLOv9-t 416 end2end, open-image-models, ONNX Runtime)
   ├─ letterbox 416×416, RGB float32 0..1 (NCHW)
   └─ end2end NMS output [N, 7] → top plate rectangles
-  └─ fallback: PlateDetector (OpenCV) if ONNX finds nothing / fails to load
         │
         ▼
 AnprEngine
-  ├─ For each candidate: colour crop (+ CLAHE/unsharp enhanced variant for top)
-  ├─ Plus a whole-frame ML Kit OCR pass as a safety net
+  ├─ For each candidate: colour crop (+ Android contrast-enhanced variant for top)
   ├─ FastPlateOcr (fast-plate-ocr cct-xs-v2-global-model, ONNX Runtime)
   │     → 128×64 RGB uint8 crop → 10-slot CTC decode + confidence
-  │     → confident read (≥ 75 %) skips ML Kit for speed; otherwise ML Kit
-  │       Latin OCR is consulted too (and is the fallback if ONNX fails)
   ├─ Evaluates lines, adjacent line unions and joined blocks
   └─ PlateParser.parse(...) per hypothesis → best selection score wins
         │
@@ -95,7 +92,7 @@ PlateMatch { plate, country, confidence, tier, patternMatched, … }
 PendingScan → result panel → Search (POST /api/vehicle/search) → documents shown + saved to Room + private files
 ```
 
-**Live mode** uses a lighter pass: Y-plane → rotated greyscale bitmap (≈1100 px wide), YOLOv9 detection limited to 2 candidates, fast-plate-ocr crop OCR only (no whole-frame pass, no OpenCV retry), generic/pattern-less guesses and reads under 50 % confidence are dropped, and frames are throttled by the scan-speed setting. A single OCR worker + `KEEP_ONLY_LATEST` keeps the preview responsive.
+**Live mode** uses a lighter pass: Y-plane → rotated greyscale bitmap (≈1100 px wide), YOLOv9 detection limited to 2 candidates, fast-plate-ocr crop OCR only (no whole-frame pass), generic/pattern-less guesses and reads under 50 % confidence are dropped, and frames are throttled by the scan-speed setting. A single OCR worker + `KEEP_ONLY_LATEST` keeps the preview responsive.
 
 **PlateParser** is pure Kotlin (JVM-testable) and handles:
 - Text cleanup: upper-casing, Cyrillic look-alike mapping, OCR noise separators.
@@ -135,13 +132,13 @@ adb install -r dist\PlateScanANPR-debug.apk
 adb shell am start -n com.platescan.anpr/.MainActivity
 ```
 
-The APK is a universal debug build containing native libraries for **arm64-v8a, armeabi-v7a and x86_64**, and bundles the ONNX plate models (`assets/models/`: YOLOv9-t 416 detector ≈ 7.4 MB, fast-plate-ocr CCT-XS ≈ 3.2 MB) plus the ML Kit OCR fallback, so it works without Google Play Services and without any network connection. The size (~254 MB uncompressed debug) is mainly OpenCV + ONNX Runtime + the bundled OCR models across three ABIs; release builds are R8-minified and ABI splits can slim it further.
+The APK is a universal debug build containing native libraries for **arm64-v8a, armeabi-v7a and x86_64**, and bundles the ONNX plate models (`assets/models/`: YOLOv9-t 416 detector ≈ 7.4 MB, fast-plate-ocr CCT-XS ≈ 3.2 MB), so it works without Google Play Services and without any network connection. OpenCV and ML Kit are **not** included: the debug APK is ~82 MB (was ~254 MB) and the minified release build is ~65 MB universal (an arm64-v8a-only split would be ~33 MB) — the remainder is ONNX Runtime native libraries across three ABIs plus the two models.
 
 ### Using the app
 1. First launch: allow camera access (or choose **Import a photo from gallery**, which works without camera permission).
 2. Point the rear camera at a vehicle plate. In live mode a box appears when a plate is read; tap the round **shutter** to take a full-quality photo.
 3. Or tap the gallery button to analyse an existing photo.
-4. In the result panel, check the plate (edit if needed), pick another “other read” or country if appropriate, then tap **Search**. No login is needed — the app sends its device name, device ID and (when permission is granted) its GPS location with each lookup. The app uses **`https://enforcement.mva.ng`** by default; change it in **Settings → Search server** if needed.
+4. In the result panel, check the plate (edit if needed), pick another “other read” or country if appropriate, then tap **Search**. No login is needed — the app sends its device name, device ID and (when permission is granted) its GPS location with each lookup. The app uses **`https://enforcement.mva.ng`** (configured at build time; not shown in Settings).
 5. Open **History** to search, filter, inspect, edit, share, delete or export (CSV) saved scans.
 6. Open **Settings** to set your default region, live detection, scan speed, flash and haptics.
 
@@ -178,9 +175,9 @@ Release build (minified with R8, resources shrunk; **unsigned** — sign with yo
 ## 5. Privacy, permissions & the search backend
 
 - **Permissions: `CAMERA`, `INTERNET`, and location (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`).** Camera and location are requested together the first time the camera opens; the app still works if location is denied (searches simply omit the coordinates). Gallery import uses the system photo picker, so no storage/media permission is needed. `ACCESS_NETWORK_STATE` is still stripped from the merged manifest.
-- **Recognition stays 100% on-device.** YOLOv9 plate detection and fast-plate-ocr CCT OCR (ONNX Runtime), with OpenCV + ML Kit fallbacks, and parsing all run locally. Both ONNX models and the ML Kit OCR model (`com.google.mlkit:text-recognition`) are packaged in the APK; nothing is downloaded on first use. OpenCV is initialised locally with `OpenCVLoader.initLocal()`.
+- **Recognition stays 100% on-device.** YOLOv9 plate detection and fast-plate-ocr CCT OCR run through ONNX Runtime, and parsing runs locally. Both ONNX models and the ONNX Runtime native libraries are packaged in the APK; nothing is downloaded on first use. OpenCV and ML Kit are no longer used.
 - **Vehicle lookups go through the PlateScan backend (`web/`).** Tapping **Search** calls `POST /api/vehicle/search` with the device name, device ID and — when location permission is granted — the device's GPS coordinates and accuracy — **no login is required**. The heartbeat (`POST /api/device/poll`, on startup and every 60 seconds) also carries the location, so administrators can see where each device is being used on the map in the dashboard's device detail page. The backend holds the external vehicle-service Bearer token in `.env.local` and records the device id and name in the search log. Admins can suspend a device and send it admin / customer / predefined push messages; the app shows unread messages as dialogs (a suspended device gets a banner and its searches are rejected locally and by the backend). The external token is never present in the mobile app.
-- **Configurable server:** set the backend URL in **Settings → Search server** (default **`https://enforcement.mva.ng`**). Debug builds allow cleartext HTTP for local development; release builds keep `usesCleartextTraffic="false"` and expect HTTPS.
+- **Server:** the app talks to **`https://enforcement.mva.ng`**, set at build time via `gradle.properties` (`platescan.apiBaseUrl`). The address is hidden from users (not shown or editable in Settings). Debug builds allow cleartext HTTP for local development; release builds keep `usesCleartextTraffic="false"` and expect HTTPS.
 - **Private local storage:** saved photos/crops live in the app’s internal `files/captures/` directory; the Room database is app-private; `android:allowBackup="false"`, `android:fullBackupContent="false"`, and backup/transfer are excluded in `res/xml/data_extraction_rules.xml`.
 - **No analytics, ads or telemetry.** Local data leaves the app only through explicit actions: **Search** / heartbeat (plate + device metadata + location to your backend), **Share**, **Export CSV**, or uninstalling.
 - See [`web/README.md`](web/README.md) for the backend schema, API, auth and deployment details.
@@ -197,14 +194,16 @@ app/src/main/java/com/platescan/anpr/
 ├─ anpr/
 │  ├─ AnprEngine.kt            Photo pipeline + lightweight live pipeline, crop/thumbnail writers
 │  ├─ CameraSession.kt         CameraX Preview + ImageCapture + ImageAnalysis (LiveAnalyzer)
-│  ├─ PlateDetector.kt         OpenCV localiser + OpenCvRuntime loader
-│  ├─ PlateOcrEngine.kt        ML Kit wrapper (serialised), box utilities
+│  ├─ OnnxPlateDetector.kt     YOLOv9 ONNX plate detector + box post-processing
+│  ├─ FastPlateOcr.kt          fast-plate-ocr CCT ONNX recogniser + CTC decoder
+│  ├─ OcrTypes.kt              OCR line/result types + box helpers
 │  ├─ ImageUtils.kt            EXIF decode/scale, YUV→grey rotation, JPEG/crop helpers
 │  └─ MobileApi.kt             Backend client: device poll/ack + vehicle search (HttpURLConnection)
 ├─ data/
 │  ├─ ScanRecord.kt / ScanDao.kt / AppDatabase.kt   Room schema, DAO, database
 │  ├─ ScanRepository.kt        Save pending scans, update/delete/clear, CSV export, pending cleanup
-│  ├─ AppSettings.kt           SharedPreferences-backed settings (incl. search server URL)
+│  ├─ AppSettings.kt           SharedPreferences-backed settings (server URL fixed at build time)
+│  ├─ DeviceLocationProvider.kt GPS/network location with cached fallback (no Play Services)
 │  └─ DeviceStore.kt           Stable device id + device name/model/OS (no user login)
 ├─ domain/
 │  └─ PlateParser.kt           Country templates, OCR confusion fixing, scoring, confidence
@@ -216,7 +215,8 @@ app/src/main/java/com/platescan/anpr/
    ├─ history/                 HistoryScreen.kt, ScanDetail.kt, ScanFormat.kt
    └─ settings/SettingsScreen.kt
 
-app/src/test/java/com/platescan/anpr/domain/PlateParserTest.kt   19 JVM unit tests
+app/src/test/java/com/platescan/anpr/domain/PlateParserTest.kt       19 JVM unit tests
+app/src/test/java/com/platescan/anpr/anpr/PlateOnnxDecodersTest.kt   6 JVM unit tests (CTC + YOLO box decoding)
 web/                          Next.js 16 backend + admin dashboard (see web/README.md)
 ```
 
@@ -225,29 +225,29 @@ web/                          Next.js 16 backend + admin dashboard (see web/READ
 ## 7. Testing & verification status
 
 **Verified in the build environment (Windows, JDK 17, Android SDK 35):**
-- `:app:assembleDebug` succeeds; APK produced and copied to `dist/PlateScanANPR-debug.apk` (debug-signed, SHA-256 `AFFD02DB…C364`).
-- `:app:assembleRelease` succeeds with R8 minification and resource shrinking (`app/build/outputs/apk/release/app-release-unsigned.apk`, ~125 MB, unsigned). The R8 mapping file is written to `app/build/outputs/mapping/release/`.
+- `:app:assembleDebug` succeeds; universal debug APK produced and copied to `dist/PlateScanANPR-debug.apk` (~82 MB, debug-signed).
+- `:app:assembleRelease` succeeds with R8 minification and resource shrinking (`app/build/outputs/apk/release/app-release-unsigned.apk`, ~65 MB universal, ~33 MB for an arm64-v8a-only split; unsigned). The R8 mapping file is written to `app/build/outputs/mapping/release/`.
 - `:app:lintDebug` passes with **0 errors** (only dependency-version notices and one benign warning that the `mipmap-anydpi-v26` folder qualifier is redundant at minSdk 26 — kept because AAPT2 would not resolve the adaptive icons from an unqualified `mipmap-anydpi` folder).
-- `:app:testDebugUnitTest` succeeds: **19/19 tests pass** in `PlateParserTest`, covering Danish formatting and country-band prefixes, O→0 correction, UK current/prefix/suffix formats, digit→letter correction, Kenya/UK disambiguation, Nigeria, South Africa (provincial + national), Ghana hyphenation, US formats, selected-country restriction, stray crop glyph tolerance, two-edit acceptance vs three-edit rejection, noise handling, non-plate rejection (`VOLVO`, `2026`, `SPEED LIMIT`), manual reformat and separator cleanup.
-- Merged manifest inspected: `CAMERA` and `INTERNET` (plus AndroidX internal receiver permission); `ACCESS_NETWORK_STATE` is stripped. Debug builds set `usesCleartextTraffic="true"` for local testing while release keeps it `false`.
-- APK inspected: `libopencv_java4.so`, `libmlkit_google_ocr_pipeline.so` and friends for `arm64-v8a`, `armeabi-v7a`, `x86_64`; ML Kit OCR model assets bundled under `assets/mlkit-google-ocr-models/`.
+- `:app:testDebugUnitTest` succeeds: **25/25 tests pass** — 19 in `PlateParserTest` (country formats, confusion correction, noise handling, non-plate rejection, manual reformat) and 6 in `PlateOnnxDecodersTest` (CTC plate decoding, YOLOv9 letterbox/box mapping, overlap suppression, aspect filtering).
+- Merged manifest inspected: `CAMERA`, `INTERNET`, `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` (plus AndroidX internal receiver permission); `ACCESS_NETWORK_STATE` is stripped. Debug builds set `usesCleartextTraffic="true"` for local testing while release keeps it `false`.
+- APK inspected: only ONNX Runtime native libraries (`arm64-v8a`, `armeabi-v7a`, `x86_64`) and the two ONNX models under `assets/models/`; **no OpenCV or ML Kit entries remain**.
 
 **Not verified here — needs a real phone:**
 - No physical Android device or emulator was available in the build environment, so the app has **not been runtime-tested on a device**. Camera preview behaviour, live-overlay alignment, real-world recognition accuracy and device-specific performance should be checked on target phones.
-- The parser tests exercise formatting/confusion logic on synthetic strings, not real camera images; end-to-end accuracy depends on the OpenCV localiser and OCR quality on actual photos.
+- The parser tests exercise formatting/confusion logic on synthetic strings, not real camera images; end-to-end accuracy depends on the YOLOv9 detector and fast-plate-ocr model quality on actual photos.
 
 ---
 
 ## 8. Known limitations
 
-- **Classical CV, not a trained plate detector.** The localiser uses edges/morphology and aspect-ratio heuristics. It works best with reasonably clean, well-lit, frontal plates; extreme angles, motion blur, dirt, decorative fonts, stacked plates or tiny distant plates may miss localisation. The whole-frame OCR pass and manual entry are fallbacks.
-- **OCR is a general text recogniser**, not trained specifically on licence plates; confusable characters are corrected by the parser, but low resolution can still cause errors. Always check low-confidence or unconfirmed reads.
+- **Trained ONNX models, on-device.** Detection uses YOLOv9 (open-image-models) and OCR uses fast-plate-ocr CCT; both models are packaged in the APK and run through ONNX Runtime. Extreme angles, motion blur, dirt, decorative fonts, stacked plates or tiny distant plates can still be missed; manual entry is the fallback.
+- **Global OCR model, not Nigeria-finetuned.** The CCT model is trained on multi-country plates; confusable characters are corrected by the parser, but low resolution can still cause errors. Always check low-confidence or unconfirmed reads.
 - **Country formats are a curated subset** (see table). US state variants, personalised plates and other countries not listed are not modelled; use manual entry or the generic Europe format.
 - **Live overlay** depends on device speed; it shows only pattern-matched reads (never generic guesses) and holds the last result briefly to avoid flicker. Expect lower hit rates on distant or fast-moving vehicles.
 - **Single-orientation capture** uses the rear camera in portrait/landscape as the system provides it; there is no digital zoom control, tap-to-focus or torch-during-preview (flash applies to still capture only).
 - **Export** uses the CSV share sheet (no direct save-to-Downloads file picker).
-- **Debug APK size** is large (~143 MB) because all three ABIs and bundled native runtimes/models are included. Use ABI splits or an app bundle for distribution, and build a signed release for production.
-- If the OpenCV runtime fails to load on an unusual device, localisation is skipped and recognition falls back to whole-frame OCR.
+- **APK size:** ~82 MB debug / ~65 MB release universal because ONNX Runtime native libraries for all three ABIs plus the two ONNX models are bundled (~33 MB for an arm64-v8a-only split). Use ABI splits or an app bundle for distribution, and build a signed release for production.
+- If an ONNX model fails to load, detection/OCR is skipped and the result panel still opens for manual plate entry.
 
 ---
 

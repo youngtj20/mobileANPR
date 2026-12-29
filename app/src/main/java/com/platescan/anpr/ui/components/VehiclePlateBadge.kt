@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -26,9 +27,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.platescan.anpr.R
 
+private val NotFoundPlateText = Color(0xFFA8A5A5)
+private val NotFoundStamp = Color(0xFFFF7074)
+
 /**
  * Renders a plate number on the Nigerian plate background (`plate_bg`), auto-fitting the text to
  * the plate face. Text colour follows the vehicle type: private = #2443FD, commercial = #FE0201.
+ * When [notFound] is true the plate number is shown in #A8A5A5 with a diagonal "NOT FOUND"
+ * stamp in #FF7074.
  */
 @Composable
 fun VehiclePlateBadge(
@@ -36,8 +42,9 @@ fun VehiclePlateBadge(
     vehicleType: String?,
     modifier: Modifier = Modifier,
     maxWidth: Dp = 236.dp,
+    notFound: Boolean = false,
 ) {
-    val color = vehiclePlateTextColor(vehicleType)
+    val color = if (notFound) NotFoundPlateText else vehiclePlateTextColor(vehicleType)
     val measurer = rememberTextMeasurer()
     Box(
         modifier = modifier
@@ -88,6 +95,20 @@ fun VehiclePlateBadge(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
+            if (notFound) {
+                val stampSize = (this.maxWidth.value * 0.115f).coerceIn(8.5f, 15f)
+                Text(
+                    text = "NOT FOUND",
+                    style = plateTextStyle(stampSize.sp, NotFoundStamp).copy(
+                        letterSpacing = 0.9.sp,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .rotate(-18f),
+                )
+            }
         }
     }
 }

@@ -212,10 +212,20 @@ export default async function DashboardOverviewPage() {
                               href={`/dashboard/vehicles/${log.vehicle_id}`}
                               title={`View vehicle details for ${log.plate_number}`}
                             >
-                              <PlateBadge plate={log.plate_number} vehicleType={log.vehicle_type} size="sm" />
+                              <PlateBadge
+                                plate={log.plate_number}
+                                vehicleType={log.vehicle_type}
+                                size="sm"
+                                notFound={log.status === "not_found"}
+                              />
                             </Link>
                           ) : (
-                            <PlateBadge plate={log.plate_number} vehicleType={log.vehicle_type} size="sm" />
+                            <PlateBadge
+                              plate={log.plate_number}
+                              vehicleType={log.vehicle_type}
+                              size="sm"
+                              notFound={log.status === "not_found"}
+                            />
                           )}
                         </td>
                         <td>

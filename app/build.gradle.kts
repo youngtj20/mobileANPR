@@ -95,13 +95,8 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
 
-    // Bundled Latin OCR model: runs fully offline, no Google Play Services needed.
-    implementation(libs.mlkit.text.recognition)
-    // Classical plate localisation / image preprocessing (fallback + image enhancement).
-    implementation(libs.opencv)
     // On-device YOLOv9 plate detector + fast-plate-ocr CCT OCR models (ONNX Runtime).
     implementation(libs.onnxruntime.android)
-    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.androidx.exifinterface)
 
     implementation(libs.androidx.room.runtime)

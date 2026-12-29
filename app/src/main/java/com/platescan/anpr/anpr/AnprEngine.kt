@@ -2,6 +2,10 @@ package com.platescan.anpr.anpr
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.graphics.Rect
 import com.platescan.anpr.data.NormRect
 import com.platescan.anpr.domain.MatchTier
@@ -10,14 +14,8 @@ import com.platescan.anpr.domain.PlateMatch
 import com.platescan.anpr.domain.PlateParser
 import com.platescan.anpr.domain.TextHypothesis
 import com.platescan.anpr.domain.TextSource
-import org.opencv.android.Utils
-import org.opencv.core.Core
-import org.opencv.core.Mat
-import org.opencv.core.Size
-import org.opencv.imgproc.Imgproc
 import java.io.File
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 data class LiveDetection(
@@ -46,21 +44,16 @@ data class PhotoAnalysis(
     val ocrFailures: Int = 0,
 )
 
-/** Minimum fast-plate-ocr confidence accepted without consulting ML Kit as a second opinion. */
-private const val FAST_OCR_CONFIDENT_CONFIDENCE = 0.75f
-
 /**
  * Orchestrates plate localisation, OCR on candidate crops, and country-aware parsing.
  *
- * Primary pipeline: YOLOv9 ONNX detector (open-image-models) -> fast-plate-ocr CCT ONNX OCR ->
- * [PlateParser]. The classical OpenCV detector and ML Kit Latin OCR remain as automatic fallbacks
- * (and for whole-frame text fallback), so recognition still works if an ONNX model fails to load.
- * The heavy work happens on a background dispatcher; only the ML Kit await suspends.
+ * Fully on-device ONNX pipeline: YOLOv9 plate detector (open-image-models) -> fast-plate-ocr CCT
+ * recognition -> [PlateParser]. Both models run through ONNX Runtime; no OpenCV or ML Kit
+ * dependency is required. The heavy work happens on a background dispatcher.
  */
 class AnprEngine(context: Context) {
 
     private val appContext = context.applicationContext
-    private val ocrEngine = PlateOcrEngine()
 
     /** YOLOv9 ONNX plate detector; null when the model or native runtime cannot load. */
     private val onnxDetector: OnnxPlateDetector? by lazy {
@@ -73,70 +66,35 @@ class AnprEngine(context: Context) {
     }
 
     init {
-        // Load and warm up the ONNX models (and the ML Kit fallback) on a background thread so
-        // the first capture is fast. Lazy access keeps all model loading off the main thread.
+        // Load and warm up the ONNX models on a background thread so the first capture is fast.
         Thread {
             runCatching { onnxDetector?.warmUp() }
             runCatching { fastOcr?.warmUp() }
-            runCatching {
-                val warm = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
-                kotlinx.coroutines.runBlocking { ocrEngine.recognize(warm) }
-                if (!warm.isRecycled) warm.recycle()
-            }
         }.apply {
             isDaemon = true
             start()
         }
     }
 
-    /**
-     * Prefers the YOLOv9 ONNX detector. When it finds nothing, [allowClassicalFallback] decides
-     * whether to retry with the classical OpenCV detector (photo path yes, live path no for speed).
-     * If the ONNX detector is unavailable, OpenCV is always used.
-     */
-    private fun detectPlates(
-        bitmap: Bitmap,
-        maxCandidates: Int,
-        allowClassicalFallback: Boolean,
-    ): List<PlateDetector.Detection> {
-        val detector = onnxDetector
-        if (detector != null) {
-            val onnx = runCatching { detector.detect(bitmap, maxCandidates) }.getOrNull()
-            if (!onnx.isNullOrEmpty()) return onnx
-            if (!allowClassicalFallback) return emptyList()
-            return PlateDetector.detect(bitmap, maxCandidates)
-        }
-        return PlateDetector.detect(bitmap, maxCandidates)
+    private fun detectPlates(bitmap: Bitmap, maxCandidates: Int): List<PlateDetection> {
+        val detector = onnxDetector ?: return emptyList()
+        return runCatching { detector.detect(bitmap, maxCandidates) }.getOrDefault(emptyList())
     }
 
     /**
-     * Runs fast-plate-ocr on a cropped plate. A confident read is returned immediately (fast
-     * ONNX-only path). If the model is unavailable, uncertain (`< 75%`) or decodes nothing, ML Kit
-     * is consulted as well and both readings are offered to [PlateParser].
+     * Runs fast-plate-ocr on a cropped plate. Returns an empty result when the model is
+     * unavailable or decodes nothing, so callers can skip the candidate.
      */
-    private suspend fun recognizeCrop(bitmap: Bitmap): OcrResult {
-        val engine = fastOcr
-        val fast = engine?.let { runCatching { it.recognize(bitmap) }.getOrNull() }
+    private fun recognizeCrop(bitmap: Bitmap): OcrResult {
+        val engine = fastOcr ?: return OcrResult(emptyList(), "")
+        val fast = runCatching { engine.recognize(bitmap) }.getOrNull()
             ?.takeIf { it.text.isNotBlank() }
-        if (fast != null && fast.confidence >= FAST_OCR_CONFIDENT_CONFIDENCE) {
-            return fast.toOcrResult()
-        }
-        if (fast == null) {
-            return ocrEngine.recognize(bitmap)
-        }
-        val mlKit = runCatching { ocrEngine.recognize(bitmap) }.getOrNull()
-        if (mlKit == null || mlKit.lines.isEmpty()) return fast.toOcrResult()
-        val lines = ArrayList<OcrLine>(mlKit.lines.size + 1)
-        lines += OcrLine(fast.text, null, fast.confidence)
-        lines += mlKit.lines
-        return OcrResult(lines = lines, fullText = "${fast.text} ${mlKit.fullText}".trim())
-    }
-
-    private fun FastPlateOcr.Recognition.toOcrResult(): OcrResult =
-        OcrResult(
-            lines = listOf(OcrLine(text, null, confidence)),
-            fullText = text,
+            ?: return OcrResult(emptyList(), "")
+        return OcrResult(
+            lines = listOf(OcrLine(fast.text, null, fast.confidence)),
+            fullText = fast.text,
         )
+    }
 
     /**
      * Full-quality analysis used when the user takes a photo or imports one from the gallery.
@@ -156,11 +114,10 @@ class AnprEngine(context: Context) {
         val tasks = ArrayList<OcrTask>()
         val findings = ArrayList<TaskFinding>()
         val cropTexts = LinkedHashSet<String>()
-        val fullTexts = LinkedHashSet<String>()
         var ocrFailures = 0
 
         try {
-            val detections = detectPlates(sourceBitmap, maxCandidates = 3, allowClassicalFallback = true)
+            val detections = detectPlates(sourceBitmap, maxCandidates = 3)
             val onFailure: () -> Unit = { ocrFailures++ }
             var confident = false
 
@@ -178,7 +135,7 @@ class AnprEngine(context: Context) {
                     detectionScore = detection.score,
                 )
                 tasks += task
-                val finding = runOcrTask(task, selectedCountry, cropTexts, fullTexts, onFailure)
+                val finding = runOcrTask(task, selectedCountry, cropTexts, onFailure)
                 if (finding != null) {
                     findings += finding
                     if (isConfident(finding.match)) {
@@ -188,7 +145,7 @@ class AnprEngine(context: Context) {
                 }
             }
 
-            // Fallback 1: a contrast-enhanced greyscale crop for the best localisation.
+            // Fallback: a contrast-enhanced crop for the best localisation.
             if (!confident) {
                 detections.firstOrNull()?.let { top ->
                     val enhanced = buildOcrCrop(sourceBitmap, top.rect, enhance = true)
@@ -203,29 +160,13 @@ class AnprEngine(context: Context) {
                             detectionScore = top.score,
                         )
                         tasks += task
-                        val finding = runOcrTask(task, selectedCountry, cropTexts, fullTexts, onFailure)
+                        val finding = runOcrTask(task, selectedCountry, cropTexts, onFailure)
                         if (finding != null) {
                             findings += finding
                             if (isConfident(finding.match)) confident = true
                         }
                     }
                 }
-            }
-
-            // Fallback 2: whole-frame OCR safety net when localisation misses a plate.
-            if (!confident) {
-                val fullFrame = buildFullFrameBitmap(sourceBitmap)
-                val task = OcrTask(
-                    bitmap = fullFrame,
-                    source = TextSource.FULL_FRAME,
-                    quality = 0.62f,
-                    boxInSource = null,
-                    boxScaleX = photoW.toFloat() / fullFrame.width.toFloat(),
-                    boxScaleY = photoH.toFloat() / fullFrame.height.toFloat(),
-                    detectionScore = 0.35f,
-                )
-                tasks += task
-                runOcrTask(task, selectedCountry, cropTexts, fullTexts, onFailure)?.let { findings += it }
             }
         } finally {
             tasks.forEach { it.recycle() }
@@ -236,11 +177,7 @@ class AnprEngine(context: Context) {
 
         if (best != null) {
             val rawBox = best.rectInSource
-            val displayRect = when {
-                rawBox == null -> null
-                best.source == TextSource.CROP -> ImageUtils.padRect(sourceBitmap, rawBox, 0.015f, 0.03f)
-                else -> ImageUtils.padRect(sourceBitmap, rawBox, 0.12f, 0.70f)
-            }
+            val displayRect = rawBox?.let { ImageUtils.padRect(sourceBitmap, it, 0.015f, 0.03f) }
             val plateBox = displayRect?.let { toNormRect(it, photoW, photoH) }
 
             val plateSaved = displayRect?.let { rect ->
@@ -271,7 +208,7 @@ class AnprEngine(context: Context) {
 
         // No plate: still provide a vehicle thumbnail for the manual-entry result panel.
         val vehicleSaved = saveVehicleCrop(sourceBitmap, null, vehicleCropFile)
-        val snippets = (if (cropTexts.isNotEmpty()) cropTexts else fullTexts)
+        val snippets = cropTexts
             .filter { it.isNotBlank() }
             .distinct()
             .take(6)
@@ -289,14 +226,14 @@ class AnprEngine(context: Context) {
     }
 
     /**
-     * Fast live-frame pass. Only detected plate crops are OCR'd; whole-frame OCR is skipped so
-     * the overlay can refresh several times per second.
+     * Fast live-frame pass. Only detected plate crops are OCR'd so the overlay can refresh several
+     * times per second.
      */
     suspend fun analyzeLive(bitmap: Bitmap, selectedCountry: PlateCountry): LiveDetection? {
         val tasks = ArrayList<OcrTask>()
         val findings = ArrayList<TaskFinding>()
         try {
-            val detections = detectPlates(bitmap, maxCandidates = 2, allowClassicalFallback = false)
+            val detections = detectPlates(bitmap, maxCandidates = 2)
             for (detection in detections) {
                 val crop = buildOcrCrop(bitmap, detection.rect, enhance = false) ?: continue
                 tasks += OcrTask(
@@ -352,22 +289,19 @@ class AnprEngine(context: Context) {
         task: OcrTask,
         selectedCountry: PlateCountry,
         cropTexts: MutableSet<String>,
-        fullTexts: MutableSet<String>,
         onFailure: () -> Unit,
     ): TaskFinding? {
         val result = try {
-            if (task.source == TextSource.CROP) recognizeCrop(task.bitmap) else ocrEngine.recognize(task.bitmap)
+            recognizeCrop(task.bitmap)
         } catch (t: Throwable) {
             onFailure()
             return null
         }
-        if (task.source == TextSource.CROP) {
-            result.lines.forEach { if (it.text.isNotBlank()) cropTexts += PlateParser.cleanText(it.text) }
-        } else {
-            result.lines
-                .sortedByDescending { line -> (line.box?.width() ?: 0) * (line.box?.height() ?: 0) }
-                .forEach { if (it.text.isNotBlank()) fullTexts += PlateParser.cleanText(it.text) }
+        if (result.lines.isEmpty()) {
+            onFailure()
+            return null
         }
+        result.lines.forEach { if (it.text.isNotBlank()) cropTexts += PlateParser.cleanText(it.text) }
         return evaluateTask(result, task, selectedCountry)
     }
 
@@ -375,7 +309,7 @@ class AnprEngine(context: Context) {
         val bitmap: Bitmap,
         val source: TextSource,
         val quality: Float,
-        /** Detected plate rectangle in source-image pixels, or null for full-frame tasks. */
+        /** Detected plate rectangle in source-image pixels. */
         val boxInSource: Rect?,
         val boxScaleX: Float,
         val boxScaleY: Float,
@@ -404,7 +338,6 @@ class AnprEngine(context: Context) {
         val hypotheses = ArrayList<Hyp>()
         lines.forEach { hypotheses += Hyp(it.text, it.box, it.confidence) }
 
-        // ML Kit occasionally splits one plate into two visual lines; evaluate adjacent unions.
         if (lines.size in 2..6) {
             for (i in 0 until lines.size - 1) {
                 val a = lines[i]
@@ -521,47 +454,27 @@ class AnprEngine(context: Context) {
         }.getOrNull()
     }
 
-    private fun buildFullFrameBitmap(source: Bitmap): Bitmap {
-        val maxDim = 1100
-        val longEdge = max(source.width, source.height)
-        return if (longEdge > maxDim) {
-            val scale = maxDim.toFloat() / longEdge.toFloat()
-            Bitmap.createScaledBitmap(
-                source,
-                (source.width * scale).roundToInt().coerceAtLeast(1),
-                (source.height * scale).roundToInt().coerceAtLeast(1),
-                true,
-            )
-        } else {
-            source.copy(Bitmap.Config.ARGB_8888, false)
-        }
-    }
-
-    /** CLAHE + unsharp mask on a greyscale copy; returns the input untouched on any failure. */
+    /** Android-native contrast boost fallback; returns the input untouched on any failure. */
     private fun enhanceForOcr(input: Bitmap): Bitmap {
-        if (!OpenCvRuntime.available) return input
-        val rgba = Mat()
-        val gray = Mat()
-        val contrasted = Mat()
-        val blurred = Mat()
-        val sharpened = Mat()
-        val outRgba = Mat()
-        try {
-            Utils.bitmapToMat(input, rgba)
-            Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY)
-            Imgproc.createCLAHE(2.2, Size(8.0, 8.0)).apply(gray, contrasted)
-            Imgproc.GaussianBlur(contrasted, blurred, Size(0.0, 0.0), 1.25)
-            Core.addWeighted(contrasted, 1.5, blurred, -0.5, 0.0, sharpened)
-            Imgproc.cvtColor(sharpened, outRgba, Imgproc.COLOR_GRAY2RGBA)
+        return runCatching {
             val output = Bitmap.createBitmap(input.width, input.height, Bitmap.Config.ARGB_8888)
-            Utils.matToBitmap(outRgba, output)
+            val canvas = Canvas(output)
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+            val contrast = 1.35f
+            val translate = 128f * (1f - contrast)
+            val matrix = ColorMatrix(
+                floatArrayOf(
+                    contrast, 0f, 0f, 0f, translate,
+                    0f, contrast, 0f, 0f, translate,
+                    0f, 0f, contrast, 0f, translate,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            )
+            paint.colorFilter = ColorMatrixColorFilter(matrix)
+            canvas.drawBitmap(input, 0f, 0f, paint)
             if (output !== input) input.recycle()
-            return output
-        } catch (t: Throwable) {
-            return input
-        } finally {
-            listOf(rgba, gray, contrasted, blurred, sharpened, outRgba).forEach { runCatching { it.release() } }
-        }
+            output
+        }.getOrDefault(input)
     }
 
     private fun saveVehicleCrop(source: Bitmap, plateRect: Rect?, outFile: File): Boolean {

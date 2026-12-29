@@ -14,6 +14,12 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+/** One detected plate rectangle in source-image pixels with its detection confidence. */
+data class PlateDetection(
+    val rect: Rect,
+    val score: Float,
+)
+
 /**
  * YOLOv9 "end2end" license-plate detector (open-image-models, `yolo-v9-t-416-license-plate-end2end`)
  * running on-device with ONNX Runtime.
@@ -51,7 +57,7 @@ class OnnxPlateDetector(context: Context) {
         bitmap: Bitmap,
         maxCandidates: Int = 3,
         scoreThreshold: Float = DEFAULT_SCORE_THRESHOLD,
-    ): List<PlateDetector.Detection> {
+    ): List<PlateDetection> {
         if (bitmap.isRecycled || bitmap.width < 8 || bitmap.height < 8 || maxCandidates <= 0) {
             return emptyList()
         }
@@ -72,7 +78,7 @@ class OnnxPlateDetector(context: Context) {
         bitmap: Bitmap,
         maxCandidates: Int,
         scoreThreshold: Float,
-    ): List<PlateDetector.Detection> {
+    ): List<PlateDetection> {
         val srcW = bitmap.width
         val srcH = bitmap.height
         val size = inputSize
@@ -133,7 +139,7 @@ class OnnxPlateDetector(context: Context) {
             scoreThreshold = scoreThreshold,
             maxCandidates = maxCandidates,
         ).map { box ->
-            PlateDetector.Detection(
+            PlateDetection(
                 rect = Rect(box.left, box.top, box.right, box.bottom),
                 score = box.score,
             )

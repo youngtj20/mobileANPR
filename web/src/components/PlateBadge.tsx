@@ -4,10 +4,12 @@ export function PlateBadge({
   plate,
   vehicleType,
   size = "md",
+  notFound = false,
 }: {
   plate: string;
   vehicleType?: string | null;
   size?: "sm" | "md";
+  notFound?: boolean;
 }) {
   const length = (plate || "").length;
   const fontSize =
@@ -29,10 +31,15 @@ export function PlateBadge({
 
   return (
     <span
-      className={`plate-plate${size === "sm" ? " plate-plate-sm" : ""} ${vehicleTypeClass(vehicleType)}`.trim()}
+      className={`plate-plate${size === "sm" ? " plate-plate-sm" : ""} ${vehicleTypeClass(vehicleType)}${notFound ? " not-found" : ""}`.replace(/\s+/g, " ").trim()}
       style={{ fontSize }}
     >
-      {plate}
+      <span className="plate-plate-text">{plate}</span>
+      {notFound && (
+        <span className="plate-plate-stamp" aria-label="Not found">
+          NOT FOUND
+        </span>
+      )}
     </span>
   );
 }

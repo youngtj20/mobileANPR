@@ -167,10 +167,6 @@ class MainViewModel(
     fun setHaptics(enabled: Boolean) = settingsRepository.update { it.copy(haptics = enabled) }
     fun setFlash(enabled: Boolean) = settingsRepository.update { it.copy(flash = enabled) }
     fun setScanSpeed(speed: ScanSpeed) = settingsRepository.update { it.copy(scanSpeed = speed) }
-    fun setApiBaseUrl(url: String) {
-        settingsRepository.update { it.copy(apiBaseUrl = url.trim()) }
-        viewModelScope.launch { pollDevice() }
-    }
 
     // ---------------------------------------------------------------------------------------
     // Capture / import / analysis
@@ -539,12 +535,9 @@ class MainViewModel(
             documents = emptyList(),
         )
 
-    private fun unreachableMessage(): String {
-        val base = settings.value.apiBaseUrl.trim().ifBlank { "https://enforcement.mva.ng" }
-        return "Could not reach the search server at $base. " +
-            "Check your internet connection and try again, or open Settings → Search server " +
-            "to change the server address."
-    }
+    private fun unreachableMessage(): String =
+        "Could not reach the PlateScan server. Check your internet connection and try again, " +
+            "or contact your administrator."
 
     /** Best-effort device location; null when permission is missing or no fix is available. */
     private suspend fun currentDeviceLocation(): DeviceLocation? =

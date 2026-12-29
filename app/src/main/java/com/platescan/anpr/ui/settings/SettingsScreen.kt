@@ -35,8 +35,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -88,12 +86,10 @@ fun SettingsScreen(
     onHapticsChange: (Boolean) -> Unit,
     onFlashChange: (Boolean) -> Unit,
     onSpeedChange: (ScanSpeed) -> Unit,
-    onApiBaseUrlChange: (String) -> Unit,
     onExportCsv: () -> Unit,
     onClearAll: () -> Unit,
 ) {
     var showClearConfirm by remember { mutableStateOf(false) }
-    var serverUrl by remember(settings.apiBaseUrl) { mutableStateOf(settings.apiBaseUrl) }
     val horizontalPadding = if (isLandscape) 22.dp else 16.dp
 
     Box(
@@ -216,48 +212,15 @@ fun SettingsScreen(
                 }
 
                 // -------------------------------------------------------------------------
-                // Search server
+                // Search server (address is managed by the administrator and never shown)
                 // -------------------------------------------------------------------------
                 SectionHeader("Search server")
                 SettingsCard {
                     SettingHeading(
                         icon = Icons.Rounded.Cloud,
                         title = "PlateScan backend",
-                        body = "Plate lookups are sent to this server. Default: https://enforcement.mva.ng — change it only if your administrator gives you a different address.",
+                        body = "Plate lookups are sent securely to the PlateScan server configured for this app. Contact your administrator if searches are not working.",
                     )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = serverUrl,
-                        onValueChange = { serverUrl = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Server URL") },
-                        placeholder = { Text("https://enforcement.mva.ng") },
-                        textStyle = monoStyle(13.sp, TextPrimary, FontWeight.Medium),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Amber,
-                            unfocusedBorderColor = Line,
-                            focusedLabelColor = Amber,
-                            unfocusedLabelColor = TextSecondary,
-                            cursorColor = Amber,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            focusedContainerColor = Panel,
-                            unfocusedContainerColor = Panel,
-                        ),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = { onApiBaseUrlChange(serverUrl.trim()) },
-                        enabled = serverUrl.trim() != settings.apiBaseUrl.trim(),
-                        modifier = Modifier.height(42.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Line),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                    ) {
-                        Text("Save server", fontWeight = FontWeight.SemiBold)
-                    }
                     Spacer(Modifier.height(12.dp))
                     ThinDivider()
                     KeyValueRow("Device name", deviceName)
@@ -367,9 +330,9 @@ fun SettingsScreen(
                     ThinDivider()
                     KeyValueRow("Version", "1.0.0")
                     ThinDivider()
-                    KeyValueRow("Localisation", "OpenCV 4.11")
+                    KeyValueRow("Localisation", "YOLOv9 · ONNX Runtime")
                     ThinDivider()
-                    KeyValueRow("Text recognition", "ML Kit · bundled model")
+                    KeyValueRow("Text recognition", "fast-plate-ocr CCT · ONNX Runtime")
                     ThinDivider()
                     KeyValueRow("Parser", "PlateParser country rules")
                     ThinDivider()

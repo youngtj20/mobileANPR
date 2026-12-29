@@ -9,8 +9,8 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!--
-        Transitive libraries (Play Services base / ML Kit common) declare this in their own
-        manifests. PlateScan does not need it, so strip it from the merged manifest.
+        Transitive libraries may declare this in their own manifests. PlateScan does not
+        need it, so strip it from the merged manifest.
     -->
     <uses-permission
         android:name="android.permission.ACCESS_NETWORK_STATE"
